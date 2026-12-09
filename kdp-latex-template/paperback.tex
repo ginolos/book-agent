@@ -1,0 +1,10 @@
+% PAPERBACK edition -> paperback.pdf (upload to KDP as the print manuscript)
+% Build:  ./build.sh paperback
+%
+% Options:  trim=6x9 | 5.5x8.5 | 5.25x8 | 5x8
+%           nonfiction (space between paragraphs) | fiction (indented paragraphs)
+%           font=times | garamond
+%           inner= outer= top= bottom=   (defaults 1.12in / 0.6in / 1in / 1in)
+\documentclass[12pt,twoside,openany]{book}
+\usepackage[paperback,nonfiction,trim=6x9,font=times]{kdpbook}
+\input{book}

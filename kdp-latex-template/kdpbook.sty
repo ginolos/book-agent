@@ -1,0 +1,254 @@
+% kdpbook.sty -- one manuscript, two Amazon KDP outputs.
+%
+%   \usepackage[paperback,nonfiction,trim=6x9,font=times]{kdpbook}   -> print-ready PDF (lualatex)
+%   \usepackage[ebook,nonfiction]{kdpbook}                           -> EPUB (tex4ebook)
+%
+% Settings follow "KDP Formatting Guide.docx" and the KDP help pages
+% (trim/margins: GVBQ3CMEQW3W2VL6, book elements: GDDYZG2C7RVF5N9J).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{kdpbook}[2026/12/10 Amazon KDP paperback + ebook template]
+
+\RequirePackage{kvoptions}
+\SetupKeyvalOptions{family=kdp,prefix=kdp@}
+\DeclareBoolOption{paperback}
+\DeclareBoolOption{ebook}
+\DeclareBoolOption{fiction}
+\DeclareComplementaryOption{nonfiction}{fiction}
+\DeclareStringOption[6x9]{trim}        % 5x8 | 5.25x8 | 5.5x8.5 | 6x9
+\DeclareStringOption[times]{font}      % times | garamond
+\DeclareStringOption[1.12in]{inner}    % guide: inside 1in + gutter 0.12in
+\DeclareStringOption[0.6in]{outer}
+\DeclareStringOption[1in]{top}
+\DeclareStringOption[1in]{bottom}
+\ProcessKeyvalOptions*
+
+\ifkdp@ebook\else\kdp@paperbacktrue\fi
+
+% ---------------------------------------------------------------- metadata
+\newcommand*\booktitle[1]{\gdef\kdp@title{#1}\title{#1}}
+\newcommand*\booksubtitle[1]{\gdef\kdp@subtitle{#1}}
+\newcommand*\bookauthor[1]{\gdef\kdp@author{#1}\author{#1}}
+\newcommand*\bookyear[1]{\gdef\kdp@year{#1}}
+\newcommand*\bookisbn[1]{\gdef\kdp@isbn{#1}}
+\booktitle{Book Title}\booksubtitle{}\bookauthor{Author Name}\bookyear{\the\year}\bookisbn{}
+\newcommand*\thebooktitle{\kdp@title}
+\newcommand*\thebookauthor{\kdp@author}
+\newcommand\kdp@copyrighttext{%
+  All rights reserved.\par
+  No part of this publication may be copied, reproduced in any format, by any
+  means, electronic or otherwise, without prior consent from the copyright
+  owner and publisher of this book.}
+\newcommand\copyrighttext[1]{\renewcommand\kdp@copyrighttext{#1}}
+
+% Things that only make sense in one edition
+\newcommand\kdpiffiction[2]{\ifkdp@fiction#1\else#2\fi}
+\newcommand\paperbackonly[1]{\ifkdp@paperback#1\fi}
+\newcommand\ebookonly[1]{\ifkdp@ebook#1\fi}
+
+% Lets pandoc-generated LaTeX (pandoc file.md -o file.tex) drop straight in
+\providecommand\tightlist{}
+\RequirePackage{array,booktabs,longtable}
+% table column that wraps text, left-aligned:  L{0.3\linewidth}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\setcounter{secnumdepth}{1}   % number chapters and sections (1.1), not subsections
+\setcounter{tocdepth}{0}      % contents lists chapters only (guide: "Show levels: 1")
+\renewcommand\contentsname{Table of Contents}
+
+\RequirePackage{iftex}
+\newif\ifkdp@nextrecto   % (declared here so the big \if below nests correctly)
+
+\ifkdp@ebook
+%% =====================================================================
+%%  EBOOK (reflowable EPUB via tex4ebook). No fonts, page sizes, headers
+%%  or page numbers: the Kindle controls those. Look is set in ebook.cfg.
+%% =====================================================================
+\ifdefined\HCode\else
+  \PackageError{kdpbook}{The ebook edition must be built with tex4ebook}%
+    {Run ./build.sh ebook (or: tex4ebook -c ebook.cfg ebook.tex).}
+\fi
+\newcommand\kdp@open[1]{\ifvmode\IgnorePar\fi\EndP\HCode{<div class="#1">}\par}
+\newcommand\kdp@close{\ifvmode\IgnorePar\fi\EndP\HCode{</div>}}
+\newcommand\kdp@line[2]{\ifvmode\IgnorePar\fi\EndP\HCode{<p class="#1">}#2\HCode{</p>}}
+
+\newcommand\halftitlepage{}   % print only
+\newcommand\maketitlepage{%
+  \kdp@open{titlepage}%
+  \kdp@line{booktitle}{\kdp@title}%
+  \ifx\kdp@subtitle\@empty\else\kdp@line{booksubtitle}{\kdp@subtitle}\fi
+  \kdp@line{bookauthor}{\kdp@author}%
+  \kdp@close}
+\newcommand\copyrightpage[1][]{%
+  \kdp@open{copyrightpage}%
+  Copyright \textcopyright{} \kdp@year{} \kdp@author\par
+  \kdp@copyrighttext\par #1\par
+  \kdp@close}
+\newcommand\dedicationpage[1]{\kdp@open{dedication}#1\par\kdp@close}
+\renewcommand\frontmatter{}
+\renewcommand\mainmatter{}
+\renewcommand\backmatter{}
+% unnumbered chapters are real chapters with an empty number, so they sit
+% at the same level as the numbered ones in the Kindle navigation
+\AtBeginDocument{\renewcommand\thechapter{\arabic{chapter}.}}
+\renewcommand\thesection{\arabic{chapter}.\arabic{section}}
+\newcommand\kdpchapterlabel{\ifx\thechapter\@empty\else\thechapter\HCode{<br />}\fi}
+\let\kdp@origchapter\chapter
+\renewcommand\chapter{\setcounter{secnumdepth}{1}\kdp@origchapter}
+\newcommand\unnumberedchapter[1]{%
+  \begingroup\renewcommand\thechapter{}\kdp@origchapter{#1}\endgroup
+  \addtocounter{chapter}{-1}\setcounter{secnumdepth}{0}}
+\newcommand\scenebreak{\kdp@line{scenebreak}{*\ \ *\ \ *}}
+\renewcommand\chaptername{}
+\else
+%% =====================================================================
+%%  PAPERBACK (print-ready PDF via lualatex)
+%% =====================================================================
+\ifpdftex
+  \PackageError{kdpbook}{Build the paperback with lualatex (or xelatex)}%
+    {Run ./build.sh paperback.}
+\fi
+
+% ---- trim size (KDP "regular" sizes; no bleed, so page size = trim size)
+\def\kdp@settrim#1x#2\relax{\def\kdp@pw{#1in}\def\kdp@ph{#2in}}
+\expandafter\kdp@settrim\kdp@trim\relax
+
+% ---- margins. Guide: top/bottom 1in, inside 1in + 0.12in gutter, outside
+% 0.6in, mirrored. KDP minimum inside margin is 0.375in (24-150 pages),
+% 0.5in (151-300), 0.625in (301-500), 0.75in (501-700), 0.875in (701-828);
+% minimum outside/top/bottom 0.25in. The defaults clear all of these.
+\RequirePackage[paperwidth=\kdp@pw,paperheight=\kdp@ph,twoside,
+  inner=\kdp@inner,outer=\kdp@outer,top=\kdp@top,bottom=\kdp@bottom,
+  headheight=14pt,headsep=20pt,footskip=34pt]{geometry}
+
+% ---- fonts (always embedded by lualatex/xelatex, as KDP requires)
+\RequirePackage{fontspec}
+\def\kdp@tmp{garamond}
+\ifx\kdp@font\kdp@tmp
+  \setmainfont{EB Garamond}[Numbers=Lining]
+\else
+  \setmainfont{Times New Roman}
+\fi
+\RequirePackage{microtype}
+% characters Word likes to paste in that the fonts may not have
+\RequirePackage{newunicodechar}
+\newunicodechar{^^^^2011}{\mbox{-}}   % non-breaking hyphen
+\newunicodechar{^^^^202f}{\,}          % narrow no-break space
+\newunicodechar{^^^^2009}{\,}          % thin space
+
+% ---- body text: 12pt, 1.3 line spacing (Word "1.3" on 12pt Times ~ 18pt)
+\newcommand\kdp@bodysize{\fontsize{12}{18}\selectfont}
+\renewcommand\normalsize{\kdp@bodysize
+  \abovedisplayskip 12pt plus 3pt minus 6pt \belowdisplayskip\abovedisplayskip
+  \abovedisplayshortskip 0pt plus 3pt \belowdisplayshortskip 6pt plus 3pt minus 3pt
+  \let\@listi\@listI}
+\normalsize
+\ifkdp@fiction
+  \setlength\parindent{0.25in}\setlength\parskip{0pt}
+\else
+  \setlength\parindent{0pt}\setlength\parskip{8pt plus 1pt}
+\fi
+\frenchspacing
+\raggedbottom
+\widowpenalty=10000 \clubpenalty=10000
+% hyphenate only when a line cannot be set well without it (Word never does)
+\hyphenpenalty=4000 \tolerance=2500 \emergencystretch=2.5em \hbadness=2500
+\renewcommand\arraystretch{1.3}
+
+% ---- running heads: author on left (even) pages, title on right (odd)
+% pages, page number centred at the foot, all 11pt.
+\RequirePackage{fancyhdr}
+\newcommand\kdp@small{\fontsize{11}{13}\selectfont}
+\fancypagestyle{kdpbody}{\fancyhf{}%
+  \fancyhead[CE]{\kdp@small\kdp@author}\fancyhead[CO]{\kdp@small\kdp@title}%
+  \fancyfoot[C]{\kdp@small\thepage}%
+  \renewcommand\headrulewidth{0pt}\renewcommand\footrulewidth{0pt}}
+% chapter-opening pages: page number only (KDP: no header)
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\kdp@small\thepage}%
+  \renewcommand\headrulewidth{0pt}\renewcommand\footrulewidth{0pt}}
+\pagestyle{empty}
+
+% ---- page-flow helpers
+\newcommand\kdp@clearrecto{\clearpage
+  \ifodd\c@page\else\thispagestyle{empty}\hbox{}\newpage\fi}
+\newcommand\kdp@chapterbreak{%
+  \ifkdp@nextrecto\kdp@clearrecto\global\kdp@nextrectofalse\else\clearpage\fi}
+
+% ---- headings: regular weight, 20/16/14pt like the Word styles
+\RequirePackage[newparttoc]{titlesec}
+\RequirePackage{titletoc}
+\newcommand\kdp@nohyph{\hyphenpenalty=10000 \exhyphenpenalty=10000 }
+\titleclass{\chapter}{top}
+\titleformat{\chapter}[display]
+  {\normalfont\fontsize{20}{28}\selectfont\centering\kdp@nohyph}{\thechapter.}{0pt}{}
+\titleformat{name=\chapter,numberless}[display]
+  {\normalfont\fontsize{20}{28}\selectfont\centering\kdp@nohyph}{}{0pt}{}
+\titlespacing*{\chapter}{0pt}{0.75in}{24pt}
+\titleformat{\section}
+  {\normalfont\fontsize{16}{21}\selectfont\raggedright\kdp@nohyph}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{14pt plus 3pt}{2pt}
+\titleformat{\subsection}
+  {\normalfont\fontsize{14}{19}\selectfont\raggedright\kdp@nohyph}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{12pt plus 3pt}{0pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\itshape\raggedright}{\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt plus 2pt}{0pt}
+
+\let\kdp@origchapter\chapter
+\renewcommand\chapter{\kdp@chapterbreak\thispagestyle{plain}\setcounter{secnumdepth}{1}\kdp@origchapter}
+% Introduction, Conclusion, About the Author: no number, but in the contents
+\newcommand\unnumberedchapter[1]{%
+  \chapter*{#1}\addcontentsline{toc}{chapter}{#1}\setcounter{secnumdepth}{0}}
+
+% ---- table of contents: "1. Title ........ 10"
+\titlecontents{chapter}[0pt]{\addvspace{2pt}}
+  {\thecontentslabel.\ }{}{\titlerule*[0.45pc]{.}\contentspage}
+\renewcommand\tableofcontents{%
+  \kdp@clearrecto\thispagestyle{empty}%
+  {\bfseries\fontsize{14}{18}\selectfont\noindent\contentsname\par}\vspace{6pt}%
+  \@starttoc{toc}\clearpage}
+
+% ---- lists: bullets/numbers indented as in the Word layout
+\RequirePackage{enumitem}
+\setlist{leftmargin=0.5in,labelsep=0.18in,itemsep=2pt,parsep=0pt,
+  topsep=\ifkdp@fiction 6pt\else 0pt\fi,partopsep=0pt}
+\setlist[2]{leftmargin=0.3in}
+
+% ---- front matter (KDP order: half title, title, copyright, dedication, contents)
+\newcommand\kdp@titleblock{%
+  {\centering\kdp@nohyph
+   \fontsize{36}{46}\selectfont\kdp@title\par}}
+% half title: right-hand page, blank back, not counted in the numbering
+\newcommand\halftitlepage{%
+  \kdp@clearrecto\thispagestyle{empty}\setcounter{page}{-1}%
+  \vspace*{1.1in}\kdp@titleblock\kdp@clearrecto}
+% title page: right-hand page, counted as page 1
+\newcommand\maketitlepage{%
+  \kdp@clearrecto\thispagestyle{empty}%
+  \vspace*{1.1in}\kdp@titleblock
+  \ifx\kdp@subtitle\@empty\else
+    \vspace{0.45in}{\centering\kdp@nohyph\fontsize{18}{26}\selectfont\itshape\kdp@subtitle\par}\fi
+  \vspace{0.7in}{\centering\fontsize{18}{26}\selectfont\kdp@author\par}%
+  \clearpage}
+% copyright page: back of the title page (page 2)
+\newcommand\copyrightpage[1][]{%
+  \clearpage\thispagestyle{empty}%
+  {\setlength\parindent{0pt}\setlength\parskip{8pt}%
+   Copyright \textcopyright{} \kdp@year{} \kdp@author\par
+   \kdp@copyrighttext\par
+   \ifx\kdp@isbn\@empty\else ISBN: \kdp@isbn\par\fi
+   #1\par}\clearpage}
+\newcommand\dedicationpage[1]{%
+  \kdp@clearrecto\thispagestyle{empty}%
+  \vspace*{1.6in}{\centering\itshape #1\par}\clearpage}
+
+\renewcommand\frontmatter{\pagestyle{empty}}
+% first chapter of the body starts on a right-hand page; later ones follow on
+\renewcommand\mainmatter{\clearpage\pagestyle{kdpbody}\global\kdp@nextrectotrue}
+% first back-matter section starts on a right-hand page
+\renewcommand\backmatter{\global\kdp@nextrectotrue}
+
+% fiction scene break: * * *, and no indent on the paragraph after it
+\newcommand\scenebreak{\par\vspace{10pt}{\centering *\quad*\quad*\par}\vspace{10pt}\@afterindentfalse\@afterheading}
+
+\fi
+\endinput

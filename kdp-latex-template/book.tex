@@ -1,0 +1,31 @@
+% book.tex -- the book itself. Shared by paperback.tex and ebook.tex,
+% so you only ever edit the text in one place.
+
+\booktitle{The First-Time Manager Handbook}
+\booksubtitle{Practical Guide to New Manager Training, Leadership Onboarding,
+  and Becoming an Effective People Leader}
+\bookauthor{Derek James Nicholls}
+\bookyear{2025}
+% \bookisbn{979-8-0000-0000-0}     % paperback only; leave out for a free KDP ISBN
+% \copyrighttext{...}              % replace the standard "All rights reserved" wording
+
+\begin{document}
+
+\frontmatter
+\halftitlepage                      % paperback only (ignored in the ebook)
+\maketitlepage
+\copyrightpage
+\dedicationpage{For every first-time manager brave enough to lead before they
+  feel ready.}
+\tableofcontents
+
+\mainmatter
+\input{chapters/00-introduction}
+\input{chapters/01-the-moment-you-become-a-manager}
+\input{chapters/02-transition-from-peer-to-manager}
+\input{chapters/90-conclusion}
+
+\backmatter
+\input{chapters/99-about-the-author}
+
+\end{document}
